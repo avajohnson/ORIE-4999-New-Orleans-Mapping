@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>About · NOLA Calls Mapped</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 2l12 7v14l-12 7-12-7V9z%22 fill=%22%232370cd%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  body { background: var(--plane); }
+  .page { max-width: 820px; margin: 0 auto; padding: 24px 20px 60px; font-size: 15px; line-height: 1.6; }
+  .page h1 { font-size: 26px; margin: 0 0 6px; }
+  .page h2 { font-size: 18px; margin: 32px 0 8px; }
+  .page h3 { font-size: 15px; margin: 18px 0 6px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
+  table.src { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.src th, table.src td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+  table.src th { color: var(--muted); font-weight: 500; }
+  .draft { background: #fff4d6; border: 1px solid #f2d48a; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  dt { font-weight: 600; margin-top: 10px; } dd { margin: 2px 0 0 0; }
+  .wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header class="topbar"><h1><a href="index.html" style="color:inherit;text-decoration:none">NOLA Calls Mapped</a></h1>
+  <span class="disclaimer">Independent analysis · not an official City of New Orleans or NOPD product</span>
+  <a class="btn" href="index.html" style="margin-left:auto">Back to the map</a></header>
+<main class="page">
+  <h1>About this map</h1>
+  <p class="muted">Cornell ORIE 4999 · data from <a href="https://data.nola.gov">data.nola.gov</a> · <span id="exported"></span></p>
+
+  <h2>The question</h2>
+  <p>When someone in New Orleans calls the police, how often does the call become a confirmed incident, and how often does that incident become a filed police report? <strong>Where does that path differ from the citywide pattern</strong>, and do neighborhood conditions people report to 311 (streetlight outages, blight, illegal dumping) help explain the differences?</p>
+  <p>We can't see calls that were never made. But we can measure how the funnel behaves in each area. Unusually few calls per serious incident, or calls that rarely turn into reports, are indirect signs worth a closer look by the district.</p>
+
+  <h2>What the data says (2019–2025)</h2>
+  <div class="card">
+    <ul>
+      <li>About <strong>3 in 4 resident calls</strong> end as a confirmed incident; about a quarter close as "gone on arrival" or unfounded.</li>
+      <li>Once a crime call is confirmed, a police report follows almost every time (<strong>~97%</strong>). The funnel narrows at confirmation, not at report writing.</li>
+      <li>Where calls go unconfirmed is strongly clustered in space. Of the 311 conditions, <strong>illegal dumping</strong> is the one that consistently goes with more crime calls and lower confirmation and report rates. These are associations, not causes.</li>
+    </ul>
+    <p class="hint">Full write-up: <a href="https://github.com/avajohnson/ORIE-4999-New-Orleans-Mapping/blob/main/docs/findings.md">docs/findings.md</a>.</p>
+  </div>
+
+  <h2>Data sources</h2>
+  <div class="wrap"><table class="src" id="sources"><thead><tr><th>Dataset</th><th>Socrata ID</th><th>Rows pulled</th><th>Source last updated</th></tr></thead><tbody></tbody></table></div>
+  <p class="hint">Boundaries: official NOPD Zones (<a href="https://data.nola.gov/d/q549-95xv">q549-95xv</a>) and Reporting Districts / subzones (<a href="https://data.nola.gov/d/4irm-jnd2">4irm-jnd2</a>); district outlines are the zones merged. Population: U.S. Census ACS 2022 5-year block groups. Basemap © CARTO, © OpenStreetMap contributors.</p>
+  <p class="hint">New yearly tables (for example Calls for Service 2026) can be pulled live from data.nola.gov with <strong>+ Add data</strong>; they're processed in your browser with the same rules as the baked data.</p>
+
+  <h2>Definitions</h2>
+  <dl>
+    <dt>Call for service</dt><dd>One CAD item number (several 911 callers about one event are usually folded into one item). Void, duplicate and test items are left out.</dd>
+    <dt>Confirmed incident <span class="draft">draft</span></dt><dd>A call closed as <em>Report to follow</em> (RTF) or <em>Necessary action taken</em> (NAT). Not confirmed: gone on arrival (GOA), unfounded (UNF), cancelled by complainant (CBC). Referrals (REF) and other codes are kept as calls but not counted as confirmed. Whether NAT counts as confirmed and REF as "other" is pending confirmation with our NOPD-data partner.</dd>
+    <dt>Filed police report</dt><dd>The call's item number appears in the Electronic Police Reports (EPR) data. EPR item numbers like <code>A-00001-24</code> are matched to CAD's <code>A0000124</code>. 95–98% of EPR items match a call each year. Months where EPR wasn't published (January–April and November–December 2025) are left out of every report rate.</dd>
+    <dt>Who started the call</dt><dd><em>Resident-initiated</em> calls come from the public. <em>Officer-initiated</em> (self-initiated) items are started by police. ShotSpotter alerts (2025 only) are sensor-generated and shown separately. The map shows resident-initiated calls by default, because the question is about the public's calls.</dd>
+    <dt>Call categories</dt><dd>Each call type is assigned to a category by an ordered list of patterns (<a href="data/config.json">config.json</a>). This covers both CAD vocabularies: most of 2023 uses different codes (for example <code>SHOOTING (PD)</code>). Report-expected categories (violent, property, domestic, shootings) are those where a report normally follows.</dd>
+    <dt>311 conditions</dt><dd>Matched on the request reason: streetlight outages, illegal dumping, and blight / property maintenance (abandoned vehicles are <em>not</em> blight). Requests the city marked duplicate or invalid are excluded unless you tick the duplicates box. 311 creation dates before 2019-01-03 are a migration artifact and aren't used.</dd>
+    <dt>Smoothed rates (empirical Bayes)</dt><dd>A hexagon with 2 calls can show 0% or 100% by chance. Smoothing pulls each hexagon's rate toward the citywide rate in proportion to how little data it has; large hexagons barely move. Untick "Smoothed" to see raw rates.</dd>
+    <dt>Per 1,000 residents</dt><dd>ACS 2022 block-group population, clipped to land (lake, river and canals removed) and spread evenly over each block group, then summed into hexagons. Hexagons with fewer than <span id="minpop">50</span> residents (the CBD core, port, parks) have no per-capita rate.</dd>
+    <dt>Hexagons</dt><dd>Uber's H3 grid: resolution 8 (~0.7 km², neighborhood scale) and 9 (~0.1 km², a few blocks). Locations in the source data are masked to the block, so resolution 9 is the finest honest scale. Calls geocoded to police stations, headquarters or jail intake (walk-ins, follow-ups, warrants) describe the building, not the block, and have no hexagon. They still count in district totals.</dd>
+    <dt>Suppression</dt><dd>Any number under <strong><span id="mincell">3</span></strong> is shown as "&lt;3", and rates with fewer than 3 in the denominator aren't shown. Exports follow the same rule.</dd>
+    <dt>Hour × weekday grid</dt><dd>Exact for the whole city and for each district under every filter. For a zone or a hexagon, the published aggregates only break hours down by weekday and initiator (all years and categories). The grid says so when a filter can't apply. Selecting grid cells filters the map in 6-hour blocks × weekday/weekend, the time grain of the map's data.</dd>
+    <dt>Event days</dt><dd>Mardi Gras (Easter − 47 days) and parade days, Jazz Fest, Essence, Southern Decadence, Bayou Classic, Sugar Bowl, New Year's, July 4, Halloween and the 2025 Super Bowl. Hurricanes, the 2020 stay-home order and the January 1, 2025 attack are <em>confounders</em>, kept separate. Dates computed from rules are approximate.</dd>
+  </dl>
+
+  <h2 id="underreporting">Under-reporting signals</h2>
+  <p>We tested whether confirmed shootings in some areas draw unusually few resident gunfire calls (a sign that gunfire has become "normal"). Across the city the differences between areas are real (permutation test) and persist after accounting for population density. No single hexagon is significant once you correct for testing hundreds of them. Until those results are reviewed with NOPD, per-area flags are <strong>not shown on this public map</strong>; the district scorecards and the write-up describe them with their caveats.</p>
+
+  <h2>Caveats</h2>
+  <ul>
+    <li><strong>Absence of calls is inferred, not observed.</strong> Fewer calls can mean many things: fewer people within earshot, different phone use, or CAD folding more callers into one item.</li>
+    <li>Calls for Service is incident-level: multiple 911 callers are usually one item. True call-level analysis needs the city's internal call logs.</li>
+    <li>Locations are masked to the block.</li>
+    <li>Call-type and disposition codes change across years; 2023 uses a different CAD vocabulary.</li>
+    <li>NOPD staffing and policy shifts (response times, proactive activity) move these numbers independently of neighborhoods.</li>
+    <li>311 dates before 2019 are unreliable. Event dates from rules are approximate.</li>
+    <li>Rates are associations. The one quasi-causal test we ran (do streetlight outages precede more nighttime crime calls?) did not support a causal effect.</li>
+  </ul>
+
+  <h2>Credits and contact</h2>
+  <p>Built by the Cornell ORIE 4999 New Orleans team. This is an independent student analysis of public open data. It is <strong>not</strong> an official product of the City of New Orleans or the New Orleans Police Department, and it doesn't represent their views.</p>
+  <p>Found a problem? <a href="https://github.com/avajohnson/ORIE-4999-New-Orleans-Mapping/issues">Open an issue on GitHub</a>. Code and methods: <a href="https://github.com/avajohnson/ORIE-4999-New-Orleans-Mapping">github.com/avajohnson/ORIE-4999-New-Orleans-Mapping</a>. Data manifest: <a href="data/manifest.json">manifest.json</a>.</p>
+</main>
+<script type="module">
+  const m = await fetch("data/manifest.json").then((r) => r.json());
+  const c = await fetch("data/config.json").then((r) => r.json());
+  document.getElementById("exported").textContent = `data exported ${m.exported_at.slice(0, 10)}${m.pipeline_commit ? " · pipeline " + m.pipeline_commit : ""}`;
+  document.getElementById("mincell").textContent = m.min_cell_count;
+  document.getElementById("minpop").textContent = c.population.min_pop_per_hex;
+  const name = { calls_for_service: "Calls for Service", epr: "Electronic Police Reports", service_311: "311 OPCD Calls (2012–present)" };
+  document.querySelector("#sources tbody").innerHTML = m.datasets.map((d) => `<tr><td>${name[d.source]}${d.year ? " " + d.year : ""}</td>
+    <td><a href="https://data.nola.gov/d/${d.dataset_id}">${d.dataset_id}</a></td><td>${(d.rows_pulled || 0).toLocaleString()}</td>
+    <td>${d.rows_updated_at ? new Date(d.rows_updated_at * 1000).toLocaleDateString() : "–"}</td></tr>`).join("");
+</script>
+</body>
+</html>

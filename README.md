@@ -5,6 +5,7 @@ ORIE 4999 · New Orleans calls for service → confirmed incidents → filed pol
 - Research question and methods: [`docs/research_question.md`](docs/research_question.md)
 - **Findings and limitations:** [`docs/findings.md`](docs/findings.md)
 - Data lineage and every cleaning decision: [`docs/data_lineage.md`](docs/data_lineage.md)
+- **Public website:** https://avajohnson.github.io/ORIE-4999-New-Orleans-Mapping/ · build notes and checks: [`docs/website_verification.md`](docs/website_verification.md)
 
 ## Quick start
 
@@ -50,9 +51,21 @@ fetch → dictionary → clean → join → qa → h3 → calendar → tables �
 | `scorecards` | one HTML page per NOPD district plus an index | `scorecards/index.html` |
 | `map` | Map v1 (density) and Map v2 (funnel layers, 311 overlay, flags, hotspots) | `maps/map_v1.html`, `maps/map_v2.html` |
 
-## Data (never committed)
+## Website (`site/`)
 
-All data is pulled from the city's Socrata API into `data/`, which is git-ignored along with every `.csv`/`.parquet`. Dataset IDs live in [`config/datasets.yaml`](config/datasets.yaml).
+A static site (no server) served by GitHub Pages from `site/`: an H3 hex map linked to an hour × weekday heatmap, with baked 2019–2025 aggregates, live pulls of new yearly tables from data.nola.gov, and local file upload.
+
+```bash
+make site        # export aggregates -> site/data (refuses sample data); commit the result
+make serve       # preview at http://localhost:8000
+make site-test   # JS parity/unit tests + headless-Chrome smoke test (pip install playwright)
+```
+
+Pushing `site/` to `main` deploys it (`.github/workflows/pages.yml`; Settings → Pages → Source: GitHub Actions). The browser reads every rule from `site/data/config.json`, which `make site` writes from `config/*.yaml`, so Python stays the single source of truth.
+
+## Data (raw data never committed)
+
+All data is pulled from the city's Socrata API into `data/`, which is git-ignored along with every `.csv`/`.parquet`. Only the website's aggregates (`site/data/`) and small test fixtures are committed. Dataset IDs live in [`config/datasets.yaml`](config/datasets.yaml).
 
 | Source | Tables | Join / key facts |
 |---|---|---|

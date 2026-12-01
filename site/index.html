@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOLA Calls Mapped</title>
+<meta name="description" content="How New Orleans calls for service become confirmed incidents and filed police reports, mapped on H3 hexagons with 311 neighborhood conditions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 2l12 7v14l-12 7-12-7V9z%22 fill=%22%232370cd%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/vendor/h3-js.umd.js"></script>
+<script src="assets/vendor/deck.gl.min.js"></script>
+<script src="assets/vendor/maplibre-gl.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <button class="iconbtn" id="toggle-sidebar" aria-controls="sidebar" aria-expanded="true" title="Show / hide controls">☰</button>
+  <h1>NOLA Calls Mapped</h1>
+  <span class="disclaimer">Independent analysis · not an official City of New Orleans or NOPD product</span>
+  <span class="fresh" id="freshness">Loading data…</span>
+  <button class="btn" id="btn-share">Share</button>
+  <button class="btn" id="btn-export">Export</button>
+  <a class="btn" href="about.html">About</a>
+</header>
+
+<div class="layout" id="layout">
+  <aside id="sidebar" aria-label="Controls"></aside>
+  <main>
+    <div id="mapwrap">
+      <div id="map" role="application" aria-label="Hexagon map of New Orleans. Use the table view for an accessible list."></div>
+      <div id="status" class="panel" hidden></div>
+      <div id="maptools" class="panel">
+        <button class="btn small" id="btn-table" aria-expanded="false" aria-controls="tablepanel">Table view</button>
+      </div>
+      <div id="tablepanel" class="panel" hidden></div>
+      <div id="legend" class="panel" aria-live="polite"></div>
+      <div id="tooltip" hidden></div>
+    </div>
+    <div id="splitter" role="separator" aria-orientation="horizontal" aria-label="Resize map and heatmap" tabindex="0"></div>
+    <section id="gridpane" aria-label="Hour by weekday heatmap">
+      <div id="gridhead">
+        <h2 id="gridtitle">Hour × weekday</h2>
+        <label><input type="checkbox" id="grid-share"> Share of week</label>
+        <label><input type="checkbox" id="grid-compare"> Compare to citywide</label>
+        <span id="gridnote"></span>
+      </div>
+      <canvas id="gridcanvas" height="210" aria-label="Hour by weekday heatmap; click or drag cells to filter the map"></canvas>
+      <p class="hint" id="gridhint">Click or drag cells to filter the map by those hours. The map filters in 6-hour blocks × weekday/weekend (the finest the published aggregates allow).</p>
+    </section>
+  </main>
+  <aside id="detail" hidden aria-label="Selection details"></aside>
+</div>
+
+<dialog id="dlg-add" aria-labelledby="dlg-add-title">
+  <h2 id="dlg-add-title">Add data</h2>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="live">From data.nola.gov</button>
+    <button role="tab" aria-selected="false" data-tab="upload">Upload a file</button>
+  </div>
+  <div data-panel="live"></div>
+  <div data-panel="upload" hidden></div>
+  <div class="actions"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dlg-share" aria-labelledby="dlg-share-title">
+  <h2 id="dlg-share-title">Share this view</h2>
+  <input class="full" id="share-url" readonly>
+  <p class="hint" id="share-note"></p>
+  <div class="actions"><button class="btn primary" id="share-copy">Copy link</button><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dlg-export" aria-labelledby="dlg-export-title">
+  <h2 id="dlg-export-title">Export</h2>
+  <div class="row"><button class="btn" id="exp-hex">Hex aggregates (CSV)</button><span class="hint">current measure, filters and resolution; counts under the suppression threshold shown as "&lt;3"</span></div>
+  <div class="row"><button class="btn" id="exp-grid">Hour × weekday grid (CSV)</button></div>
+  <div class="row"><button class="btn" id="exp-png">Map + legend + grid (PNG)</button></div>
+  <div class="row"><a class="btn" href="data/manifest.json" target="_blank" rel="noopener">manifest.json</a><span class="hint">sources, row counts, export date, pipeline commit</span></div>
+  <div class="actions"><button class="btn" data-close>Close</button></div>
+</dialog>
+</body>
+</html>

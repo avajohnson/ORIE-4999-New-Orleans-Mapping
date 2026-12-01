@@ -60,3 +60,14 @@ dedup:
 
 temporal:
   tod_buckets: {overnight: [0, 6], morning: [6, 12], afternoon: [12, 18], evening: [18, 24]}
+
+site:
+  # Public website export (python -m nola.pipeline site). Counts below min_cell_count are shown as
+  # "<3" and rates with a denominator below it are hidden (display/export suppression).
+  min_cell_count: 3
+  # Under-reporting flags stay off the public site until Ryan / district commanders review them.
+  include_underreport_overlay: false
+  max_file_mb: 5.0
+  # 27 MB raw on the Dec 2026 pull = 3.2 MB gzipped as served; budget is on the raw size.
+  max_total_mb: 30.0
+

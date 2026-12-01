@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 RUN := $(PY) -m nola.pipeline
 
-.PHONY: setup sample fetch dictionary clean-data join qa h3 calendar tables population conditions funnel temporal spatial underreport models panel dedup scorecards map sample-map all test lint
+.PHONY: site serve site-test setup sample fetch dictionary clean-data join qa h3 calendar tables population conditions funnel temporal spatial underreport models panel dedup scorecards map sample-map all test lint
 
 setup:            ## create venv and install the package in editable mode
 	python3 -m venv .venv
@@ -81,3 +81,13 @@ test:
 
 lint:
 	$(PY) -m ruff check src tests notebooks
+
+site:             ## export baked website data -> site/data (refuses sample data)
+	$(RUN) site
+
+serve:            ## preview the website at http://localhost:8000
+	$(PY) -m http.server -d site 8000
+
+site-test:        ## JS unit + parity tests, then the headless-Chrome smoke test
+	node --test site/tests/*.test.mjs
+	$(PY) -m pytest -q tests/test_site_browser.py

@@ -30,3 +30,6 @@ ipykernel>=6       # run the # %% cells in notebooks/ inside VS Code
 
 # optional: MGGG areal interpolation (Ryan's suggestion)
 # maup>=2.0
+
+# optional: website browser smoke test (uses installed Chrome)
+# playwright>=1.40

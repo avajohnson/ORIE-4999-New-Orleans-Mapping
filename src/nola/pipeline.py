@@ -5,7 +5,7 @@
 
 Steps: fetch -> dictionary -> clean -> join -> qa -> h3 -> calendar -> tables -> population
        -> conditions -> funnel -> temporal -> spatial -> underreport -> models -> panel -> dedup
-       -> scorecards -> map
+       -> scorecards -> map -> site
 """
 
 from __future__ import annotations
@@ -553,17 +553,33 @@ def _flags_r8(j):
     return pd.DataFrame(rows, columns=[cell, "police_district", "why", "kind"])
 
 
+def step_site(args):
+    import shutil
+
+    from .site_export import SITE, export_site
+
+    m = export_site()
+    sc = config.OUTPUTS / "scorecards"
+    if sc.exists():
+        dst = SITE / "scorecards"
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(sc, dst)
+    big = sorted(m["bytes"].items(), key=lambda kv: -kv[1])[:5]
+    print("[site] {} files, {:.1f} MB -> site/data/ (largest: {})".format(
+        len(m["bytes"]), m["total_bytes"] / 1e6, ", ".join("{} {:.1f} MB".format(k, v / 1e6) for k, v in big)))
+
+
 STEPS = {
     "fetch": step_fetch, "dictionary": step_dictionary, "clean": step_clean, "join": step_join,
     "qa": step_qa, "h3": step_h3, "calendar": step_calendar, "tables": step_tables,
     "population": step_population, "conditions": step_conditions, "funnel": step_funnel,
     "temporal": step_temporal, "spatial": step_spatial, "underreport": step_underreport,
     "models": step_models, "panel": step_panel, "dedup": step_dedup, "scorecards": step_scorecards,
-    "map": step_map,
+    "map": step_map, "site": step_site,
 }
 ALL_AFTER_FETCH = ["dictionary", "clean", "join", "qa", "h3", "calendar", "tables", "population",
                    "conditions", "funnel", "temporal", "spatial", "underreport", "models", "panel",
-                   "dedup", "scorecards", "map"]
+                   "dedup", "scorecards", "map", "site"]
 
 
 def main(argv=None):

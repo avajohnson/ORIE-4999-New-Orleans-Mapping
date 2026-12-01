@@ -6,6 +6,9 @@ data/external/*
 !data/external/.gitkeep
 *.csv
 !config/*.csv
+# website: baked aggregates and test fixtures are committed (no record-level data)
+!site/**
+!tests/fixtures/**
 *.parquet
 *.zip
 *.geojson
