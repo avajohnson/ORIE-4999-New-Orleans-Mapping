@@ -85,11 +85,3 @@ src/nola/
 notebooks/         01 dictionary review · 02 feasibility checks · 03 temporal EDA
 tests/             synthetic-data unit tests + end-to-end smoke test
 ```
-
-## Decisions still open (confirm with Ryan)
-
-- Disposition groups: is `NAT` (necessary action taken) a *confirmed* incident? Is `REF` a separate bucket? Current settings are in `config/funnel.yaml`.
-- The 2023-style CAD vocabulary: is there an official crosswalk to the older codes? Ours is regex-based.
-- EPR 2025 covers only about late April to early November 2025. Is a fuller extract available?
-- ShotSpotter appears only in 2025 (868 alerts). Is there an earlier feed for the benchmark?
-- Event dates computed from rules (Jazz Fest, Essence, Decadence) are approximate. Verify each year in `config/events.yaml`.
