@@ -1,11 +1,11 @@
-# NOLA Reporting Funnel
+# NOLA Calls Mapped
 
 ORIE 4999 · New Orleans calls for service → confirmed incidents → filed police reports, mapped on H3 hexagons and explained with 311 neighborhood conditions. Research question and methods: [`docs/research_question.md`](docs/research_question.md). Task tracker: [`docs/TODO.md`](docs/TODO.md).
 
 ## Quick start (VS Code)
 
 ```bash
-cd ~/Desktop/nola-reporting-funnel
+cd ~/Desktop/nola-calls-mapped
 code .                 # open in VS Code; accept the recommended extensions
 make setup             # .venv + dependencies + editable install; creates .env
 # add your SOCRATA_APP_TOKEN to .env (free, raises rate limits)

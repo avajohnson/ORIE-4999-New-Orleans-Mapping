@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nola-funnel"
 version = "0.1.0"
-description = "New Orleans reporting funnel: calls for service -> incidents -> police reports, with H3 and 311 conditions"
+description = "NOLA Calls Mapped: New Orleans calls for service -> incidents -> police reports, with H3 and 311 conditions"
 requires-python = ">=3.10"
 
 [tool.setuptools.packages.find]
