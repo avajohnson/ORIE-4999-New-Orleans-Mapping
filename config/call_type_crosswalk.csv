@@ -1,5 +1,8 @@
 type_text,category,report_expected,notes
 COMPLAINT OTHER,disturbance,false,largest single type; consider splitting with Ryan
-MISCELLANEOUS COMPLAINT,disturbance,false,
+MISCELLANEOUS COMPLAINT,disturbance,false,2022-2024 vocabulary equivalent of COMPLAINT OTHER
 EXTORTION (THREATS),violent,true,
 INCIDENT REQUESTED BY ANOTHER AGENCY,admin,false,
+RECOVERY OF REPORTED STOLEN VEHICLE,admin,false,recovery of an already-reported theft - not a new crime
+SEX OFFENDER REGISTRATION CHECK,admin,false,
+CRUELTY TO ANIMALS,other,false,crime but not against a person/property - kept out of report-expected

@@ -12,8 +12,9 @@ pd.read_csv(T / "match_cfs_overall.csv", index_col=0)
 
 # %% [markdown]
 # ## Match rate by year and by disposition
-# Expect RTF ("report to follow") near 100% matched, GOA/UNF near 0%. If not, the join
-# key or the disposition meaning has shifted - flag to Ryan.
+# Full pull (Dec 2026): RTF ("report to follow") ~71% matched, GOA ~1.5%, NAT ~0.4%;
+# 95-98% of EPR items find their call. If these move, the join key or disposition meaning
+# has shifted - flag to Ryan.
 
 # %%
 display(pd.read_csv(T / "match_cfs_by_year.csv", index_col=0))  # noqa: F821
@@ -24,6 +25,21 @@ display(pd.read_csv(T / "match_disposition_vs_epr.csv", index_col=0))  # noqa: F
 
 # %%
 pd.read_csv(T / "match_epr_in_cfs_by_year.csv", index_col=0)
+
+# %% [markdown]
+# ## EPR coverage by month
+# EPR 2025 only covers ~late April to early November. Months where RTF calls stop matching are
+# marked `report_observed = False` and left out of every report-stage rate.
+
+# %%
+cov = pd.read_csv(T / "qa_epr_coverage_by_month.csv", index_col=0)
+cov[~cov["report_observed"]]
+
+# %% [markdown]
+# ## Cleaning log (rows dropped at each step)
+
+# %%
+pd.read_csv(T / "cleaning_log.csv")
 
 # %% [markdown]
 # ## Code stability by year (`unstable = True` -> code not present every year)

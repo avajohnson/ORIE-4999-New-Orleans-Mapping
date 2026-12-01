@@ -52,3 +52,22 @@ def match_rate_report(joined: pd.DataFrame, epr_items: pd.DataFrame) -> dict[str
     e["epr_year"] = e["item_id"].str[-2:].radd("20")
     rep["epr_in_cfs_by_year"] = _rate(e, "epr_year", flag="in_cfs")
     return rep
+
+
+def epr_coverage(j: pd.DataFrame, min_ratio: float = 0.5) -> tuple[pd.Series, pd.DataFrame]:
+    """Months where EPR is actually published.
+
+    The EPR tables don't always cover their whole year (EPR 2025 runs roughly late April to early
+    November). In uncovered months almost no "report to follow" (RTF) call matches a report, which
+    would look like a reporting collapse. A month counts as observed if its RTF->EPR match rate is
+    at least `min_ratio` x the median month. Returns (report_observed per row, monthly table).
+    """
+    ym = j["time_create"].dt.to_period("M")
+    rtf = j["disposition"].eq("RTF")
+    m = j[rtf].groupby(ym[rtf])["has_epr"].mean().rename("rtf_match_rate").to_frame()
+    m["calls"] = ym.value_counts()
+    med = m["rtf_match_rate"].median()
+    m["report_observed"] = m["rtf_match_rate"] >= min_ratio * med
+    m.index = m.index.astype(str)
+    observed = ym.astype(str).map(m["report_observed"]).fillna(False).astype(bool)
+    return observed, m

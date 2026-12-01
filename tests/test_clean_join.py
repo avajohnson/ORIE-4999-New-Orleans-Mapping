@@ -20,12 +20,40 @@ def test_state_plane_lands_in_new_orleans():
 
 
 def test_clean_cfs_coords_and_beats():
-    df = clean.clean_cfs(_tidy(fake_cfs(500)))
-    assert df["coord_source"].iloc[0] == "state_plane"      # 0,0 point fell back to mapx/mapy
+    raw = fake_cfs(500)
+    df = clean.clean_cfs(_tidy(raw)).set_index("item_id")
+    first = clean.normalize_item_id(raw["nopd_item"]).iloc[0]
+    assert df.at[first, "coord_source"] == "state_plane"     # 0,0 point fell back to mapx/mapy
     assert df["coord_source"].ne("none").all()
     assert set(df["zone"].dropna()) <= {"7L", "2U", "1A", "8B"}
     assert (df["response_min"].dropna() == 15).all()
-    assert df["item_id_valid"].all()
+    assert df.index.str.match(clean.ITEM_RE.pattern).all()
+
+
+def test_clean_cfs_drops_bad_rows_and_logs():
+    raw = fake_cfs(300)
+    raw.loc[1, "nopd_item"] = "BAD-ID"
+    raw.loc[2, "nopd_item"] = raw.loc[3, "nopd_item"]                  # duplicate item number
+    raw.loc[4, "timecreate"] = "2031-01-01T00:00:00.000"              # outside study years
+    raw.loc[5, "disposition"] = "TST"
+    raw.loc[6, "timearrive"] = "2000-01-01T00:00:00.000"              # arrival before create
+    clean.CLEANING_LOG.clear()
+    df = clean.clean_cfs(_tidy(raw))
+    assert len(df) == 300 - 4
+    log = clean.cleaning_log().set_index("step")
+    assert log.at["drop invalid/missing item number", "rows_dropped"] == 1
+    assert log.at["drop duplicate item numbers", "rows_dropped"] == 1
+    assert log.at["drop create time outside study years", "rows_dropped"] == 1
+    assert log.at["drop test calls (disposition TST)", "rows_dropped"] == 1
+    assert (df["response_min"].dropna() >= 0).all()
+
+
+def test_epr_2019_without_report_type_counts_as_incident_report():
+    rows = pd.DataFrame({"item_number": ["A-00001-19", "A-00001-19", "B-00002-62"],
+                         "disposition": "OPEN", "signal_type": "21", "source_year": 2019})
+    items = clean.collapse_epr(clean.clean_epr_rows(rows))
+    assert list(items["item_id"]) == ["A0000119"]                     # 2062 item-year dropped
+    assert items["has_incident_report"].all()
 
 
 def test_join_matches_hyphenated_epr_ids():

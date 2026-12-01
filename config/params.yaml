@@ -16,18 +16,29 @@ service_311:
   reliable_created_from: "2019-01-03"
   duplicate_status: ["Duplicate Request", "Duplicate Case"]
   invalid_status: ["Invalid Request", "Invalid Case", "Test"]
-  # Neighborhood-condition flags (regex, case-insensitive, matched on type + reason)
+  # Neighborhood-condition flags (regex, case-insensitive, matched on request_reason only -
+  # request_type "Traffic Signals/Signs/Striping/Streetlights" would sweep in signals and signs).
+  # Abandoned/junk *vehicles* are deliberately not blight.
   conditions:
-    streetlight: "street ?light"
-    illegal_dumping: "illegal dumping"
-    blight: "property maintenance|blight|overgrown|abandoned (?:house|structure|building|property)|junk"
+    streetlight: "^street ?light (?:outage|knocked)"
+    illegal_dumping: "^illegal dumping"
+    blight: "^property maintenance$|blight|overgrown|grass cutting|abandoned (?:house|structure|building|property)"
 
 cfs:
   # NOPD beat format looks like <district digit><zone letter><subzone digits>, e.g. 7L03 - verify
   beat_regex: "^(?P<district>\\d)(?P<zone>[A-Z])(?P<subzone>\\d+)$"
+  # Police-facility geocodes: district stations, HQ and jail intake collect walk-in / follow-up /
+  # warrant items that say nothing about the block they're geocoded to. Detected from the data:
+  # blocks with >= min_calls calls where >= min_admin_share are administrative types. On the
+  # Dec 2026 pull this picks 14 blocks (107K calls); the next block down scores 0.21.
+  facility:
+    min_calls: 1500
+    min_admin_share: 0.30
+    admin_regex: "RETURN FOR ADDITIONAL|INVESTIGATION: POLICE|ATTACHMENT|WARR STOP"
 
 population:
-  acs_year: 2023                 # ACS 5-year vintage
+  acs_year: 2023                 # ACS 5-year vintage when using the Census API (needs CENSUS_API_KEY)
+  acs_dp_year: 2022              # no-key fallback: TIGER_DP geodatabase (latest published: 2022)
   acs_variable: B01003_001E      # total population
   state_fips: "22"
   county_fips: "071"             # Orleans Parish
@@ -37,9 +48,15 @@ funnel:
   eb_min_trials: 1
 
 dedup:
-  window_hours: [1, 6, 24, 72, 168]
-  ring_k: [0, 1, 2]
-  match_on: request_reason        # or request_type
+  # 311: tuned against the city's own "Duplicate Request/Case" status
+  window_hours: [1, 6, 24, 72, 168, 336, 720]
+  ring_k: [0, 1]
+  match_on: request_reason
+  keys: [request_reason, request_type]
+  res: [9, 10, 11]                # 11 (~0.002 km2) is roughly "same address"
+  # CFS: tuned against CAD disposition DUP
+  cfs_window_min: [10, 30, 60, 120, 240]
+  cfs_ring_k: [0, 1]
 
 temporal:
   tod_buckets: {overnight: [0, 6], morning: [6, 12], afternoon: [12, 18], evening: [18, 24]}

@@ -77,11 +77,73 @@ def interpolate_to_hex(bg, res: int, pop_col: str = "pop"):
     return out.rename(columns={"h3": "h3_r{}".format(res)})
 
 
+DP_URL = "https://www2.census.gov/geo/tiger/TIGER_DP/{year}ACS/ACS_{year}_5YR_BG_{state}.gdb.zip"
+WATER_URL = "https://www2.census.gov/geo/tiger/TIGER{year}/AREAWATER/tl_{year}_{state}{county}_areawater.zip"
+
+
+def _download(url: str, dest):
+    if not dest.exists():
+        r = requests.get(url, timeout=600)
+        r.raise_for_status()
+        dest.write_bytes(r.content)
+    return dest
+
+
+def load_blockgroups_dp(year: int = 2022, state=None, county=None):
+    """No-key fallback: Census 'TIGER/Line with Selected Demographic and Economic Data' geodatabase
+    (ACS 5-year, block groups, geometry + B01003 total population in one download)."""
+    import geopandas as gpd
+    import pyogrio
+
+    p = config.params()["population"]
+    state, county = state or p["state_fips"], county or p["county_fips"]
+    f = _download(DP_URL.format(year=year, state=state), config.EXTERNAL / "ACS_{}_5YR_BG_{}.gdb.zip".format(year, state))
+    layers = [name for name, _ in pyogrio.list_layers(f)]
+    geo = gpd.read_file(f, layer=next(n for n in layers if n.startswith("ACS_")))
+    geo = geo[geo["COUNTYFP"] == county]
+    pop = gpd.read_file(f, layer="X01_AGE_AND_SEX", columns=["GEOIDFQ", "B01003_E001"], ignore_geometry=True)
+    out = geo.merge(pop, on="GEOIDFQ", how="left").rename(columns={"B01003_E001": "pop"})
+    return out[["GEOID", "pop", "geometry"]]
+
+
+def clip_to_land(bg, year: int = 2022, state=None, county=None, min_water_km2: float = 0.01):
+    """Remove TIGER area-water polygons (lake, river, canals) so areal weighting puts people on land."""
+    import geopandas as gpd
+
+    p = config.params()["population"]
+    state, county = state or p["state_fips"], county or p["county_fips"]
+    f = _download(WATER_URL.format(year=year, state=state, county=county),
+                  config.EXTERNAL / "tl_{}_{}{}_areawater.zip".format(year, state, county))
+    area_crs = config.params()["geo"]["area_crs"]
+    water = gpd.read_file(f).to_crs(area_crs)
+    water = water[water.geometry.area >= min_water_km2 * 1e6]
+    land = bg.to_crs(area_crs).copy()
+    land["geometry"] = land.geometry.difference(water.union_all())
+    land = land[~land.geometry.is_empty]
+    return land
+
+
 def build_hex_population(resolutions=(8, 9)) -> dict[int, pd.DataFrame]:
-    acs = fetch_acs_blockgroups()
-    geoms = load_blockgroup_geoms()
-    bg = geoms.merge(acs, on="GEOID", how="left")
-    return {r: interpolate_to_hex(bg, r) for r in resolutions}
+    """ACS block-group population -> hexes. Uses the Census API when CENSUS_API_KEY is set
+    (vintage = params population.acs_year), otherwise the TIGER_DP geodatabase (ACS 2022)."""
+    p = config.params()["population"]
+    bg = None
+    if os.getenv("CENSUS_API_KEY"):
+        try:
+            acs = fetch_acs_blockgroups()
+            bg = load_blockgroup_geoms().merge(acs, on="GEOID", how="left")
+            year = p["acs_year"]
+        except Exception as e:  # noqa: BLE001 - fall back to the file download
+            print("[population] Census API failed ({}); using TIGER_DP file".format(e))
+    if bg is None:
+        year = p.get("acs_dp_year", 2022)
+        bg = load_blockgroups_dp(year)
+    land = clip_to_land(bg, year=min(int(year), 2022))
+    print("[population] ACS {} block groups: {} (pop {:,.0f}), clipped to land".format(year, len(land), land["pop"].sum()))
+    out = {r: interpolate_to_hex(land, r) for r in resolutions}
+    for r, df in out.items():
+        df.attrs["acs_year"] = year
+    return out
 
 
 def per_capita(counts: pd.DataFrame, pop: pd.DataFrame, cell_col: str, count_cols: list[str],
@@ -94,3 +156,9 @@ def per_capita(counts: pd.DataFrame, pop: pd.DataFrame, cell_col: str, count_col
         out["{}_per_{}".format(c, per)] = out[c] / denom * per
     out["low_pop_hex"] = denom.isna()
     return out.replace([np.inf, -np.inf], np.nan)
+
+
+def acs_vintage() -> int:
+    """ACS vintage the population step uses (API with a key, otherwise the TIGER_DP file)."""
+    p = config.params()["population"]
+    return int(p["acs_year"] if os.getenv("CENSUS_API_KEY") else p.get("acs_dp_year", 2022))

@@ -15,6 +15,7 @@ def test_pipeline_end_to_end(tmp_path, monkeypatch):
     for name, d in dirs.items():
         monkeypatch.setattr(config, name, d)
     monkeypatch.setattr(config, "ALL_DIRS", list(dirs.values()))
+    monkeypatch.setattr(config, "OUTPUTS", tmp_path)
     monkeypatch.setattr(pipeline, "P", dirs["PROCESSED"])
     monkeypatch.setattr(pipeline, "I", dirs["INTERIM"])
     monkeypatch.setattr(pipeline, "T", dirs["TABLES"])
@@ -32,7 +33,17 @@ def test_pipeline_end_to_end(tmp_path, monkeypatch):
         {"id": "qf6q-pp4b", "name": "Calls for Service 2019",
          "columns": [{"fieldName": "nopd_item", "name": "NOPD_Item", "dataTypeName": "text"}]}))
 
-    for step in ["dictionary", "clean", "join", "qa", "h3", "calendar", "tables", "temporal", "dedup"]:
+    # Population needs Census downloads -> fake a flat 400 residents per hex
+    from nola import population
+
+    def fake_pops(resolutions=(8, 9)):
+        j = pd.read_parquet(dirs["PROCESSED"] / "cfs_epr_h3.parquet")
+        return {r: pd.DataFrame({"h3_r{}".format(r): j["h3_r{}".format(r)].dropna().unique()}).assign(pop=400.0)
+                for r in resolutions}
+
+    monkeypatch.setattr(population, "build_hex_population", fake_pops)
+    for step in ["dictionary", "clean", "join", "qa", "h3", "calendar", "tables", "population", "conditions",
+                 "funnel", "temporal", "spatial", "underreport", "models", "panel", "dedup", "scorecards"]:
         pipeline.main([step])
     pipeline.main(["map", "--sample"])
     pipeline.main(["map"])
@@ -47,3 +58,10 @@ def test_pipeline_end_to_end(tmp_path, monkeypatch):
     assert set(long["stage"]) == {"1_call", "2_confirmed_incident", "3_filed_report"}
     html = (dirs["MAPS"] / "map_v1.html").read_text()
     assert "/*__DATA__*/null" not in html and '"hexes"' in html
+    html2 = (dirs["MAPS"] / "map_v2.html").read_text()
+    assert '"layers"' in html2 and '"district_outlines"' in html2
+    assert (T / "cleaning_log.csv").exists()
+    assert (T / "models_coefficients.csv").exists()
+    assert (T / "underreport_placebo.csv").exists()
+    assert (T / "dedup_cfs_hand_check_sample.csv").exists()
+    assert (tmp_path / "scorecards" / "index.html").exists()

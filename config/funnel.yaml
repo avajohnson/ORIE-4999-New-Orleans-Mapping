@@ -9,21 +9,30 @@ dispositions:
   other:       [REF, TRN, EAD, SBC, LEAD]   # referrals & diversions - kept, own bucket
 
 report:
-  # A call counts as "reported" if its item number appears in EPR with an incident report.
-  epr_report_types: ["Incident Report"]
+  # A call counts as "reported" if its item number appears in EPR at all (any report type).
+  # Why not "Incident Report" only: the 2019 table has no report_type column, and in 2020-2025
+  # ~19% of matched items carry only Supplemental rows (a supplemental implies a report exists).
+  # Requiring "Incident Report" made 2019 look ~20 points higher than every later year.
+  definition: any_epr              # any_epr | incident_report
   rtf_as_proxy: true               # also compute disposition == RTF as a proxy stage
 
 # Call-type crosswalk: first regex match on type_text wins (order matters).
 # Exact overrides live in config/call_type_crosswalk.csv.
+# Covers both CAD vocabularies: the 2019-2022/2024-2025 codes and the 2022-2024 "(PD)" codes
+# (e.g. SHOOTING (PD), ASSAULT W/WEAPON - SHOOTING (PD), RECLASS: MURDER BY SHOOOTING [sic]).
+# Reviewed against outputs/tables/qa_call_type_crosswalk_review.csv on the full 2019-2025 pull.
 categories:
-  - {name: shooting,       report_expected: true,  pattern: "BY SHOOTING"}
+  - {name: test,           report_expected: false, pattern: "CAD TEST|TEST EVENT|^21TEST"}
+  - {name: shotspotter,    report_expected: false, pattern: "SHOT ?SPOTTER"}     # sensor alerts, 2025 only
+  - {name: alarm,          report_expected: false, pattern: "ALARM"}
+  - {name: shooting,       report_expected: true,  pattern: "BY SHOOT|SHOOTING \\(PD\\)|- SHOOTING|MURDER BY SHOO+TING|ACCIDENTAL SHOOTING"}
   - {name: shots_fired,    report_expected: false, pattern: "DISCHARG.*FIREARM|SHOTS? FIRED"}
   - {name: domestic,       report_expected: true,  pattern: "DOMESTIC"}
-  - {name: violent,        report_expected: true,  pattern: "HOMICIDE|ROBBERY|AGGRAVATED (ASSAULT|BATTERY)|SIMPLE (ASSAULT|BATTERY)|RAPE|SEXUAL|CARJACK|KIDNAP|EXTORTION"}
-  - {name: property,       report_expected: true,  pattern: "BURGLARY|THEFT|SHOPLIFT|CRIMINAL DAMAGE|STOLEN|FRAUD"}
-  - {name: proactive,      report_expected: false, pattern: "AREA CHECK|BUSINESS CHECK|DIRECTED PATROL|WALKING BEAT|TRAFFIC STOP|SUBJECT STOP|FIELD INTERVIEW"}
-  - {name: alarm,          report_expected: false, pattern: "ALARM"}
-  - {name: traffic,        report_expected: false, pattern: "TRAFFIC|ACCIDENT|HIT & RUN|TOW|DWI|RECKLESS"}
-  - {name: medical_mental, report_expected: false, pattern: "MEDICAL|MENTAL|SUICID|OVERDOSE|DEATH"}
-  - {name: disturbance,    report_expected: false, pattern: "DISTURBANCE|NOISE|FIGHT|SUSPICIOUS|PROWLER|TRESPASS|DRUG|COMPLAINT"}
-  - {name: admin,          report_expected: false, pattern: "RETURN FOR ADDITIONAL|REQUESTED BY ANOTHER AGENCY|WARRANT|ESCORT|PRISONER|DETAIL"}
+  - {name: violent,        report_expected: true,  pattern: "HOMICIDE|MURDER|ROBBERY|AGGRAVATED (ASSAULT|BATTERY)|SIMPLE (ASSAULT|BATTERY)|ASSAULT W/WEAPON|STABBING|RAPE|SEXUAL|SEX OFFENSE|CARJACK|KIDNAP|ABDUCTION|EXTORTION|THREATS/|HARASSMENT|STALKING|WEAPON|HOME INVASION|HOSTAGE|PROTECTION ORDER|ABUSE/NEGL|INDECENT|OBSCENITY|VOYEURISM|PEEPING|MISSILE INTO"}
+  - {name: property,       report_expected: true,  pattern: "BURGLARY|THEFT|SHOPLIFT|CRIMINAL DAMAGE|CRIMINAL MISCHIEF|DESTRUCTION OF PROPERTY|STOLEN|FRAUD|FORGERY|WORTHLESS CHECK|PICKPOCKET|PURSE SNATCH|UNAUTHORIZED USE|VEHICLE TAMPERING|ARSON"}
+  - {name: proactive,      report_expected: false, pattern: "AREA CHECK|BUSINESS CHECK|RESIDENCE CHECK|DIRECTED PATROL|WALKING BEAT|TRAFFIC STOP|SUBJECT STOP|FIELD INTERVIEW|SCHOOL RESOURCE|UNDERPASS MONITORING"}
+  - {name: traffic,        report_expected: false, pattern: "TRAFFIC|ACCIDENT|HIT & RUN|TOW|DWI|DRIVING WHILE|RECKLESS|STRANDED MOTORIST|HAZARD IN ROADWAY|ABANDONED VEHICLE|PARKING|PURSUIT|ICING ON|FLOODED (STREET|VEHICLE)"}
+  - {name: medical_mental, report_expected: false, pattern: "MEDICAL|MENTAL|SUICID|OVERDOSE|DEATH|D\\.O\\.A|EMOTIONALLY DISTURBED|NALOXONE|MHSD"}
+  - {name: welfare,        report_expected: false, pattern: "WELFARE CHECK|MISSING"}
+  - {name: disturbance,    report_expected: false, pattern: "DISTURBANCE|NOISE|FIGHT|SUSPICIOUS|PROWLER|TRESPASS|DRUG|COMPLAINT|DISORDERLY|LOUD PARTY|QUALITY OF LIFE|PUBLIC GATHERING|DRUNK|FIREWORKS|CURFEW|TRUAN|DISPERSE|HOMELESS|CIVIL DISPUTE|LOITERING|PROSTITUTION|SOLICIT|UNDERAGE DRINKING|BOMB (SCARE|THREAT)|ILLEGAL EVICTION"}
+  - {name: admin,          report_expected: false, pattern: "RETURN FOR ADDITIONAL|REQUESTED BY ANOTHER AGENCY|WARRANT|WARR STOP|ATTACHMENT|ESCORT|PRISONER|DETAIL|INVESTIGATION: POLICE|SEX OFFENDER REGISTRATION|OFFENDER CHECK|COURT|PUBLIC SERVICE|LOST (OR FOUND )?PROPERTY|FOUND PROPERTY|RECOVERY|PARADE|LOCK OUT|SERVICE TO FIRE|UNIT NEEDS ASSISTANCE|OFFICER NEEDS|MEET AN OFFICER|MUTUAL AID|STATUS:|ASSET SEIZURE|ELECTRONIC MONITORING|ESCAPE|AIR CLEARANCE"}

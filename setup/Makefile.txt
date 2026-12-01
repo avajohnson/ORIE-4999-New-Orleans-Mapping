@@ -1,7 +1,7 @@
 PY := .venv/bin/python
 RUN := $(PY) -m nola.pipeline
 
-.PHONY: setup sample fetch dictionary clean-data join qa h3 calendar tables population temporal map sample-map dedup all test lint
+.PHONY: setup sample fetch dictionary clean-data join qa h3 calendar tables population conditions funnel temporal spatial underreport models panel dedup scorecards map sample-map all test lint
 
 setup:            ## create venv and install the package in editable mode
 	python3 -m venv .venv
@@ -40,16 +40,37 @@ tables:
 population:
 	$(RUN) population
 
+conditions:       ## 311 streetlight / dumping / blight per hex (needs population)
+	$(RUN) conditions
+
+funnel:           ## hex funnels + funnel-plot outliers
+	$(RUN) funnel
+
 temporal:
 	$(RUN) temporal
 
-map:
+spatial:          ## Moran's I + Getis-Ord Gi* on H3 rings, res 8 vs 9 agreement
+	$(RUN) spatial
+
+underreport:      ## shots-fired calls vs confirmed shootings (+ placebo), burglary
+	$(RUN) underreport
+
+models:           ## NB / quasi-binomial models on 311 conditions, residual Moran, spatial lag, robustness
+	$(RUN) models
+
+panel:            ## lead-lag: streetlight outages -> nighttime crime calls
+	$(RUN) panel
+
+scorecards:       ## per-district HTML scorecards -> outputs/scorecards/
+	$(RUN) scorecards
+
+map:              ## map v1 (density) + map v2 (funnel, 311, flags, hotspots)
 	$(RUN) map
 
 sample-map:       ## map prototype on synthetic hex data (no download needed)
 	$(RUN) map --sample
 
-dedup:
+dedup:            ## tune 311 rule; apply to CFS vs CAD DUP; 100-cluster hand-check sheet
 	$(RUN) dedup
 
 all:

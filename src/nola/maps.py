@@ -97,3 +97,112 @@ def render(payload: dict, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html)
     return out_path
+
+
+# --------------------------------------------------------------------------- Map v2
+TEMPLATE_V2 = Path(__file__).parent / "templates" / "map_v2.html"
+
+FLAG_TEXT = {"flag_gun": "shootings drew fewer resident gunfire calls than expected (watch list)",
+             "flag_burg": "few burglary reports start with a resident call (bottom 10%)",
+             "flag_both": "low gunfire-call response and low resident burglary reporting"}
+
+
+def district_outlines(lookup: pd.DataFrame, cell: str) -> tuple[dict, list]:
+    """Dissolve hexes by modal police district -> GeoJSON outlines + label points."""
+    import h3
+
+    feats, labels = [], []
+    for d, g in lookup.dropna(subset=["police_district"]).groupby("police_district"):
+        cells = list(g[cell])
+        geo = h3.h3shape_to_geo(h3.cells_to_h3shape(cells))
+        feats.append({"type": "Feature", "properties": {"district": int(d)}, "geometry": geo})
+        # label at the hex nearest the district's centroid
+        ll = np.array([h3.cell_to_latlng(c) for c in cells])
+        c = ll.mean(axis=0)
+        k = int(np.argmin(((ll - c) ** 2).sum(axis=1)))
+        labels.append({"d": int(d), "pos": [float(ll[k, 1]), float(ll[k, 0])]})
+    return {"type": "FeatureCollection", "features": feats}, labels
+
+
+def build_payload_v2(j: pd.DataFrame, hexm: pd.DataFrame, res: int = 8, pop: pd.DataFrame | None = None,
+                     title: str = "New Orleans: calls → incidents → reports") -> dict:
+    """v1 density payload + per-hex funnel / 311 / under-reporting / hotspot metrics.
+
+    `hexm` has one row per hex (cell column h3_r{res}) with the metric columns used below.
+    """
+    cell = "h3_r{}".format(res)
+    payload = build_payload(j, res=res, pop=pop, title=title)
+    hexes = payload["hexes"]
+    extra = sorted(set(hexm[cell].dropna()) - set(hexes))
+    if extra:                       # hexes with metrics but no calls in the density table
+        hexes = hexes + extra
+        payload["hexes"] = hexes
+        payload["district"] += [None] * len(extra)
+        if pop is not None:
+            pm = pop.set_index(cell)["pop"]
+            payload["pop"] += [None if pd.isna(pm.get(h)) else round(float(pm.get(h)), 1) for h in extra]
+        else:
+            payload["pop"] += [None] * len(extra)
+    m = hexm.drop_duplicates(cell).set_index(cell).reindex(hexes)
+    metric_cols = ["eb_rate_confirmed", "eb_rate_call_to_report", "eb_rate_reported_given_confirmed",
+                   "share_goa_unf", "share_self_initiated_all", "n_shootings", "calls_per_shooting",
+                   "eb_calls_per_shooting", "streetlight_per_1k", "illegal_dumping_per_1k", "blight_per_1k",
+                   "underreport", "gi_call_to_report"]
+
+    def clean(v):
+        if isinstance(v, str):
+            return v
+        return None if v is None or pd.isna(v) else round(float(v), 4)
+
+    payload["metrics"] = {c: [clean(v) for v in m[c]] if c in m else [None] * len(hexes) for c in metric_cols}
+    lab = j.dropna(subset=[cell, "block_address"]).groupby(cell)["block_address"].agg(lambda x: x.mode().iloc[0])
+    payload["label"] = [lab.get(h, "") for h in hexes]
+    # district of hexes without calls
+    if any(d is None for d in payload["district"]) and "police_district" in m:
+        payload["district"] = [d if d is not None else (None if pd.isna(m["police_district"].iloc[i]) else int(m["police_district"].iloc[i]))
+                               for i, d in enumerate(payload["district"])]
+    lk = pd.DataFrame({cell: hexes, "police_district": payload["district"]})
+    payload["district_outlines"], payload["district_labels"] = district_outlines(lk, cell)
+    city = hexm.attrs.get("city", {})
+    payload["city"] = {k: (None if v is None or pd.isna(v) else float(v)) for k, v in city.items()}
+    payload["flag_text"] = FLAG_TEXT
+    note_eb = "Empirical-Bayes smoothed; colors show distance from the citywide rate."
+    payload["layers"] = [
+        {"key": "density", "label": "Call density", "kind": "density", "fmt": "num",
+         "about": "All calls for service (excluding void/duplicate/test). Use the filters to slice by year, category and time of day."},
+        {"key": "eb_rate_call_to_report", "label": "Call → filed report", "kind": "diverging", "fmt": "pct",
+         "city": city.get("eb_rate_call_to_report"), "note": note_eb,
+         "about": "Share of resident calls in report-expected categories (violent, property, domestic, shootings) that were confirmed and have an incident report in EPR. Low = calls that don't become reports."},
+        {"key": "eb_rate_reported_given_confirmed", "label": "Confirmed → filed report", "kind": "diverging", "fmt": "pct",
+         "city": city.get("eb_rate_reported_given_confirmed"), "note": note_eb,
+         "about": "Of confirmed report-expected incidents (disposition RTF/NAT), the share with an incident report in EPR."},
+        {"key": "eb_rate_confirmed", "label": "Call → confirmed incident", "kind": "diverging", "fmt": "pct",
+         "city": city.get("eb_rate_confirmed"), "note": note_eb,
+         "about": "Share of resident calls closed as report-to-follow or necessary-action-taken (vs gone on arrival, unfounded, cancelled)."},
+        {"key": "share_goa_unf", "label": "Gone on arrival / unfounded", "kind": "sequential", "fmt": "pct",
+         "about": "Share of resident calls where officers found no one or found the call unfounded."},
+        {"key": "streetlight_per_1k", "label": "311: streetlight outages per 1,000", "kind": "sequential", "fmt": "num",
+         "about": "Non-duplicate 311 streetlight requests per 1,000 residents per year, 2019–2025."},
+        {"key": "illegal_dumping_per_1k", "label": "311: illegal dumping per 1,000", "kind": "sequential", "fmt": "num",
+         "about": "Non-duplicate 311 illegal-dumping requests per 1,000 residents per year."},
+        {"key": "blight_per_1k", "label": "311: blight / property per 1,000", "kind": "sequential", "fmt": "num",
+         "about": "Non-duplicate 311 blight / property-maintenance requests per 1,000 residents per year."},
+        {"key": "calls_per_shooting", "label": "Gunfire calls per shooting", "kind": "sequential", "fmt": "num",
+         "about": "Resident shots-fired / shooting calls near each confirmed shooting (same or adjacent hex, short window). Shown for hexes with at least 3 shootings."},
+        {"key": "underreport", "label": "Under-reporting flags", "kind": "category", "fmt": "cat",
+         "classes": [["flag_gun", "Low gunfire-call response (watch list)"], ["flag_burg", "Low resident burglary reporting"],
+                     ["flag_both", "Both"], ["none", "Not flagged"]],
+         "about": "Indirect signals for follow-up, not proof. Gunfire: hexes with 10+ confirmed shootings that drew unusually few resident gunfire calls (one-sided negative-binomial test, p < 0.05). Unless a scorecard says a hex is significant after multiple-testing correction, treat these as a watch list. Burglary: bottom 10% of areas by the share of burglary reports that began with a resident call."},
+        {"key": "gi_call_to_report", "label": "Hot/cold spots: call → report", "kind": "category", "fmt": "cat",
+         "classes": [["hot", "Hot spot (high, clustered)"], ["cold", "Cold spot (low, clustered)"], ["ns", "Not significant"]],
+         "about": "Getis-Ord Gi* on the smoothed call→report rate using H3 neighbor rings (permutation p-values, FDR 5%)."},
+    ]
+    return payload
+
+
+def render_v2(payload: dict, out_path: Path) -> Path:
+    html = TEMPLATE_V2.read_text().replace("/*__DATA__*/null", json.dumps(payload, separators=(",", ":")))
+    html = html.replace("__TITLE__", payload["title"])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html)
+    return out_path

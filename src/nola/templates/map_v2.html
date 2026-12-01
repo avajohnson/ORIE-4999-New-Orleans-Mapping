@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"></script>
+<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>
+<style>
+  :root { --ink:#1f1f1d; --ink2:#4a4945; --muted:#6b6a66; --line:#e6e5e1; --surface:#ffffff; --bg:#f7f6f3; --accent:#256abf; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:12px 16px 10px; background:var(--surface); border-bottom:1px solid var(--line); }
+  h1 { font-size:16px; margin:0 0 2px; font-weight:600; }
+  .lede { color:var(--muted); font-size:12px; margin:0 0 8px; max-width:900px; }
+  .filters { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:end; }
+  .filters label { display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--muted); }
+  .filters label.off { opacity:.4; }
+  select { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); min-width:110px; max-width:100%; }
+  .stat { margin-left:auto; text-align:right; }
+  .stat b { font-size:18px; display:block; font-variant-numeric: tabular-nums; }
+  .stat span { font-size:11px; color:var(--muted); }
+  #wrap { position:relative; height:calc(100vh - 128px); min-height:420px; }
+  #map { position:absolute; inset:0; background:#eef0f2; }
+  .panel { position:absolute; z-index:2; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  #legend { left:12px; bottom:16px; min-width:200px; max-width:280px; }
+  #legend .t { font-size:11px; color:var(--muted); margin-bottom:4px; }
+  #legend .row { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--ink2); font-variant-numeric: tabular-nums; }
+  #legend .sw { width:14px; height:10px; border-radius:2px; flex:none; }
+  .note { font-size:11px; color:var(--muted); margin-top:4px; }
+  #tablebtn { position:absolute; right:12px; top:12px; z-index:2; font:inherit; padding:4px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  #table { right:12px; top:44px; max-height:60%; overflow:auto; padding:0; }
+  #table table { border-collapse:collapse; font-size:11px; font-variant-numeric: tabular-nums; }
+  #table th, #table td { padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  #table th:first-child, #table td:first-child, #table td:nth-child(2) { text-align:left; }
+  #about { right:12px; bottom:16px; max-width:320px; font-size:11px; color:var(--ink2); }
+  @media (max-width:640px) { #about { display:none; } .stat { margin-left:0; text-align:left; } #wrap { height:calc(100vh - 220px); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <p class="lede">Where does the path from a 911 call to a confirmed incident to a filed police report diverge from the citywide pattern? Hexes are ~0.7 km² (H3 resolution 8). Rates are smoothed so small hexes don't show misleading extremes.</p>
+  <div class="filters">
+    <label>Layer<select id="f-layer"></select></label>
+    <label id="l-year">Year<select id="f-year"></select></label>
+    <label id="l-cat">Call category<select id="f-cat"></select></label>
+    <label id="l-tod">Time of day<select id="f-tod"></select></label>
+    <label>NOPD district<select id="f-dist"></select></label>
+    <label id="l-metric">Measure<select id="f-metric">
+      <option value="count">Calls</option>
+      <option value="pc">Calls per 1,000 residents</option>
+    </select></label>
+    <div class="stat"><b id="total">–</b><span id="sub"></span></div>
+  </div>
+</header>
+<div id="wrap">
+  <div id="map"></div>
+  <button id="tablebtn">Table view</button>
+  <div id="table" class="panel" hidden></div>
+  <div id="legend" class="panel"></div>
+  <div id="about" class="panel"></div>
+</div>
+<script>
+const DATA = /*__DATA__*/null;
+const SEQ = ["#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"];
+// diverging: below citywide (orange-red) <- neutral -> above citywide (blue)
+const DIV = ["#b8432f", "#e0907f", "#f1d3cb", "#ecebe7", "#c7dcf5", "#6da7ec", "#184f95"];
+const CAT = {hot: "#b8432f", cold: "#256abf", ns: "#dedcd6", flag_gun: "#b8432f", flag_burg: "#d98b2b", flag_both: "#6b2a8a", none: "#dedcd6"};
+const hex2rgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const fmt = new Intl.NumberFormat("en-US", {maximumFractionDigits: 1});
+const pct = v => v === null || v === undefined || !isFinite(v) ? "–" : (v * 100).toFixed(1) + "%";
+const num = v => v === null || v === undefined || !isFinite(v) ? "–" : fmt.format(v);
+const M = DATA.metrics;            // per-hex static metrics, arrays aligned with DATA.hexes
+const LAYERS = DATA.layers;        // [{key, label, kind: density|diverging|sequential|category, city?, fmt}]
+
+function fill(el, items, allLabel) {
+  el.innerHTML = (allLabel ? `<option value="-1">${allLabel}</option>` : "") +
+    items.map((v, i) => `<option value="${i}">${v}</option>`).join("");
+  return el;
+}
+const $ = id => document.getElementById(id);
+const fl = fill($("f-layer"), LAYERS.map(l => l.label));
+const fy = fill($("f-year"), DATA.years, "All years");
+const fc = fill($("f-cat"), DATA.cats.map(c => c.replace(/_/g, " ")), "All categories");
+const ft = fill($("f-tod"), DATA.tods, "All hours");
+const dists = [...new Set(DATA.district.filter(d => d !== null))].sort((a, b) => a - b);
+$("f-dist").innerHTML = `<option value="-1">All districts</option>` + dists.map(d => `<option value="${d}">District ${d}</option>`).join("");
+const fd = $("f-dist"), fm = $("f-metric");
+const hasPop = DATA.pop.some(p => p !== null);
+if (!hasPop) fm.querySelector('[value="pc"]').disabled = true;
+
+function densityCounts() {
+  const y = +fy.value, c = +fc.value, t = +ft.value;
+  const counts = new Float64Array(DATA.hexes.length);
+  for (const [h, yi, ci, ti, n] of DATA.rows)
+    if ((y < 0 || yi === y) && (c < 0 || ci === c) && (t < 0 || ti === t)) counts[h] += n;
+  return counts;
+}
+function quantileBreaks(values, k) {
+  const v = values.filter(x => x !== null && isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return [];
+  return Array.from({length: k - 1}, (_, i) => v[Math.floor((i + 1) * v.length / k)]);
+}
+const binOf = (x, br) => { let b = 0; while (b < br.length && x > br[b]) b++; return b; };
+function fmtVal(L, v) { return L.fmt === "pct" ? pct(v) : num(v); }
+
+function rows() {
+  const L = LAYERS[+fl.value], d = +fd.value;
+  const counts = L.kind === "density" ? densityCounts() : null;
+  const out = [];
+  DATA.hexes.forEach((hex, i) => {
+    if (d >= 0 && DATA.district[i] !== d) return;
+    const pop = DATA.pop[i];
+    let v;
+    if (L.kind === "density") {
+      const n = counts[i]; if (!n) return;
+      v = fm.value === "pc" && hasPop ? (pop !== null && pop >= DATA.min_pop ? n / pop * 1000 : null) : n;
+      out.push({i, hex, v, n}); return;
+    }
+    v = M[L.key][i];
+    if (v === null || v === undefined) return;
+    out.push({i, hex, v});
+  });
+  return out;
+}
+
+function colorFor(L, data) {
+  if (L.kind === "category") {
+    const legend = L.classes.map(([k, lab]) => [CAT[k], lab]);
+    return {get: r => hex2rgb(CAT[r.v] || CAT.none), legend, title: L.label};
+  }
+  if (L.kind === "diverging") {
+    // classes by distance from the citywide value, symmetric
+    const c = L.city, dev = data.map(r => Math.abs(r.v - c)).sort((a, b) => a - b);
+    const q = p => dev[Math.min(dev.length - 1, Math.floor(p * dev.length))] || 0;
+    const s = [q(.5), q(.8), q(.95)];
+    const br = [c - s[2], c - s[1], c - s[0], c + s[0], c + s[1], c + s[2]];
+    const labs = ["much lower", "lower", "slightly lower", "near citywide", "slightly higher", "higher", "much higher"];
+    const legend = DIV.map((col, k) => [col, `${labs[k]}` + (k === 0 ? ` (< ${fmtVal(L, br[0])})` : k === 6 ? ` (> ${fmtVal(L, br[5])})` : "")]);
+    return {get: r => hex2rgb(DIV[binOf(r.v, br)]), legend, title: `${L.label}: citywide ${fmtVal(L, c)}`};
+  }
+  const br = quantileBreaks(data.map(r => r.v), SEQ.length);
+  const lo = [Math.min(...data.map(r => r.v)), ...br], hi = [...br, Math.max(...data.map(r => r.v))];
+  const legend = SEQ.map((col, k) => [col, `${fmtVal(L, lo[k] ?? 0)} – ${fmtVal(L, hi[k] ?? 0)}`]);
+  const title = L.kind === "density" ? (fm.value === "pc" ? "Calls per 1,000 residents (quintiles)" : "Calls per hex (quintiles)") : `${L.label} (quintiles)`;
+  return {get: r => hex2rgb(SEQ[binOf(r.v, br)]), legend, title};
+}
+
+function tooltip(o) {
+  if (!o) return null;
+  const i = o.i, m = k => M[k] ? M[k][i] : null;
+  const lines = [
+    `<b>${DATA.label[i] || o.hex}</b> · District ${DATA.district[i] ?? "–"}`,
+    o.n !== undefined ? `${num(o.n)} calls in current filter` : null,
+    DATA.pop[i] !== null ? `Population ≈ ${num(DATA.pop[i])}` : null,
+    `<hr style="border:0;border-top:1px solid #e6e5e1;margin:4px 0">`,
+    `Resident calls confirmed: <b>${pct(m("eb_rate_confirmed"))}</b> <span style="color:#6b6a66">(city ${pct(DATA.city.eb_rate_confirmed)})</span>`,
+    `Report-expected call → report: <b>${pct(m("eb_rate_call_to_report"))}</b> <span style="color:#6b6a66">(city ${pct(DATA.city.eb_rate_call_to_report)})</span>`,
+    `Confirmed → report: <b>${pct(m("eb_rate_reported_given_confirmed"))}</b> <span style="color:#6b6a66">(city ${pct(DATA.city.eb_rate_reported_given_confirmed)})</span>`,
+    `Gone on arrival / unfounded: ${pct(m("share_goa_unf"))} · officer-initiated: ${pct(m("share_self_initiated_all"))}`,
+    m("n_shootings") ? `Shootings: ${num(m("n_shootings"))} · gunfire calls per shooting: ${num(m("calls_per_shooting"))}` : null,
+    m("underreport") && m("underreport") !== "none" ? `<b style="color:#b8432f">Under-reporting flag: ${DATA.flag_text[m("underreport")]}</b>` : null,
+    `311 per 1,000 residents/yr: streetlights ${num(m("streetlight_per_1k"))}, dumping ${num(m("illegal_dumping_per_1k"))}, blight ${num(m("blight_per_1k"))}`,
+    `<span style="color:#6b6a66">${o.hex}</span>`,
+  ];
+  return {html: lines.filter(Boolean).join("<br>"),
+          style: {background: "#fff", color: "#1f1f1d", border: "1px solid #e6e5e1", borderRadius: "6px", fontSize: "12px", padding: "6px 8px", maxWidth: "340px"}};
+}
+
+const basemap = new deck.TileLayer({
+  id: "basemap", data: "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+  minZoom: 0, maxZoom: 19, tileSize: 256,
+  renderSubLayers: p => new deck.BitmapLayer(p, {data: null, image: p.data,
+    bounds: [p.tile.bbox.west, p.tile.bbox.south, p.tile.bbox.east, p.tile.bbox.north]})
+});
+const outlines = new deck.GeoJsonLayer({
+  id: "districts", data: DATA.district_outlines, stroked: true, filled: false,
+  getLineColor: [31, 31, 29, 160], lineWidthMinPixels: 1.5,
+  pickable: false
+});
+const labels = new deck.TextLayer({
+  id: "district-labels", data: DATA.district_labels, getPosition: d => d.pos, getText: d => "D" + d.d,
+  getSize: 13, getColor: [31, 31, 29, 220], fontWeight: 600, outlineWidth: 3, outlineColor: [255, 255, 255, 230],
+  fontSettings: {sdf: true}
+});
+const deckgl = new deck.Deck({
+  parent: $("map"),
+  initialViewState: {longitude: -90.02, latitude: 29.99, zoom: 10.6},
+  controller: true,
+  getTooltip: ({object}) => tooltip(object)
+});
+
+function render() {
+  const L = LAYERS[+fl.value];
+  const dens = L.kind === "density";
+  ["l-year", "l-cat", "l-tod", "l-metric"].forEach(id => $(id).classList.toggle("off", !dens));
+  [fy, fc, ft, fm].forEach(el => el.disabled = !dens);
+  const data = rows().filter(r => r.v !== null && isFinite(r.v) || typeof r.v === "string");
+  const col = colorFor(L, data);
+  deckgl.setProps({layers: [basemap, new deck.H3HexagonLayer({
+    id: "hex", data, pickable: true, filled: true, extruded: false,
+    stroked: true, getLineColor: [255, 255, 255], lineWidthMinPixels: 0.5,
+    getHexagon: r => r.hex,
+    getFillColor: r => [...col.get(r), L.kind === "category" && (r.v === "ns" || r.v === "none") ? 110 : 205],
+    updateTriggers: {getFillColor: [fl.value, fy.value, fc.value, ft.value, fd.value, fm.value]}
+  }), outlines, labels]});
+
+  if (dens) {
+    const total = data.reduce((s, r) => s + (r.n || 0), 0);
+    $("total").textContent = fmt.format(total);
+    $("sub").textContent = `calls in view · ${data.length} hexes`;
+  } else {
+    $("total").textContent = data.length;
+    $("sub").textContent = "hexes with data";
+  }
+  $("legend").innerHTML = `<div class="t">${col.title}</div>` +
+    col.legend.map(([c, lab]) => `<div class="row"><span class="sw" style="background:${c}"></span>${lab}</div>`).join("") +
+    (L.note ? `<div class="note">${L.note}</div>` : "") +
+    (dens && fm.value === "pc" ? `<div class="note">Hexes under ${DATA.min_pop} residents hidden</div>` : "");
+  $("about").innerHTML = L.about || "";
+  $("about").hidden = !L.about;
+
+  const sortable = data.filter(r => typeof r.v === "number");
+  const top = (sortable.length ? [...sortable].sort((a, b) => b.v - a.v) : data).slice(0, 30);
+  $("table").innerHTML = `<table><tr><th>Hex</th><th>Near</th><th>District</th><th>${L.label}</th></tr>` +
+    top.map(r => `<tr><td>${r.hex}</td><td>${DATA.label[r.i] || ""}</td><td>${DATA.district[r.i] ?? "–"}</td><td>${typeof r.v === "number" ? fmtVal(L, r.v) : (L.classes.find(c => c[0] === r.v) || [0, r.v])[1]}</td></tr>`).join("") + `</table>`;
+}
+
+[fl, fy, fc, ft, fd, fm].forEach(el => el.addEventListener("change", render));
+$("tablebtn").addEventListener("click", () => { $("table").hidden = !$("table").hidden; });
+render();
+</script>
+</body>
+</html>

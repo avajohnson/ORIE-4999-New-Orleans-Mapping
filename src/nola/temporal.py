@@ -27,7 +27,7 @@ DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 def hour_weekday(df: pd.DataFrame, ts: str = "time_create") -> pd.DataFrame:
     t = pd.to_datetime(df[ts]).dropna()
-    pv = pd.crosstab(t.dt.dayofweek, t.dt.hour).reindex(index=range(7), columns=range(24), fill_value=0)
+    pv = pd.crosstab(t.dt.day_of_week, t.dt.hour).reindex(index=range(7), columns=range(24), fill_value=0)
     pv.index = DOW
     return pv
 

@@ -74,7 +74,7 @@ def build_calendar(start: str | date, end: str | date, cfg: dict | None = None) 
     days = pd.date_range(start, end, freq="D")
     cal = pd.DataFrame({"date": days})
     cal["year"] = cal["date"].dt.year
-    cal["dow"] = cal["date"].dt.dayofweek
+    cal["dow"] = cal["date"].dt.day_of_week
     cal["is_weekend"] = cal["dow"] >= 5
     cal["month"] = cal["date"].dt.month
     cal["federal_holiday"] = cal["date"].isin(USFederalHolidayCalendar().holidays(days.min(), days.max()))
