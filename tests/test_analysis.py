@@ -109,3 +109,12 @@ def test_dedup_window_and_cfs_clusters():
     cl = cfs_clusters(calls.assign(type_text="X", block_address="1XX MAIN"), window_min=30, k=0).set_index("item_id")
     assert cl.loc[["A", "B", "C"], "cluster_id"].nunique() == 1 and cl.at["A", "cluster_size"] == 3
     assert cl.at["D", "cluster_size"] == 1
+
+
+def test_two_shooting_anchors_do_not_count_each_other():
+    a1 = _call("S1", "2024-05-01 22:00", cat="shooting")
+    a2 = _call("S2", "2024-05-01 22:01", cat="shooting")          # second victim, same event
+    j = pd.DataFrame([a1, a2, _call("A", "2024-05-01 22:03")])
+    anchors = pd.DataFrame([a1, a2])
+    linked = ur.link_calls(anchors, ur.gunfire_calls(j, anchors), k=0, before_min=15, after_min=15)
+    assert linked["linked_calls"].tolist() == [1, 1]

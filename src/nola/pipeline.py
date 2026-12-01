@@ -408,7 +408,7 @@ def step_underreport(args):
 
     j = pd.read_parquet(P / "cfs_epr_h3.parquet")
     anchors = ur.shootings(j)
-    calls = ur.gunfire_calls(j)
+    calls = ur.gunfire_calls(j, anchors)
     grid = ur.choose_window(anchors, calls)
     grid.to_csv(T / "underreport_window_grid.csv", index=False)
     best = grid.iloc[0]

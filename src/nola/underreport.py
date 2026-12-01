@@ -42,10 +42,17 @@ def shootings(j: pd.DataFrame) -> pd.DataFrame:
     return s
 
 
-def gunfire_calls(j: pd.DataFrame) -> pd.DataFrame:
-    """Resident-initiated gunfire calls, *including* DUP (extra callers about the same event)."""
-    return j[j["category"].isin(GUNFIRE_CATS) & ~j["self_initiated"] & j["h3_r9"].notna()
-             & ~j["disposition"].isin(["VOI", "TST"])]
+def gunfire_calls(j: pd.DataFrame, anchors: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Resident-initiated gunfire calls, *including* DUP (extra callers about the same event).
+
+    Other confirmed shootings (anchors) are left out: two victims of one event are two anchors,
+    and each would otherwise count the other as a resident call.
+    """
+    c = j[j["category"].isin(GUNFIRE_CATS) & ~j["self_initiated"] & j["h3_r9"].notna()
+          & ~j["disposition"].isin(["VOI", "TST"])]
+    if anchors is not None:
+        c = c[~c["item_id"].isin(anchors["item_id"])]
+    return c
 
 
 def _count_near(anchors: pd.DataFrame, calls: pd.DataFrame, k: int, before_min: float, after_min: float,
@@ -150,8 +157,15 @@ def hex_underreporting(linked: pd.DataFrame, cell: str = "h3_r8", min_events: in
     # Calls per shooting are overdispersed (one shooting can draw a flood of calls), so test with a
     # negative binomial: per-shooting counts ~ NB(mean=city, size=r); a hex's total over n shootings
     # ~ NB(size=n*r, same p). r from the citywide per-shooting mean/variance (method of moments).
+    # Dispersion from the spread of per-shooting counts *within* hexes. Using the citywide spread
+    # would fold in the between-hex differences we're testing for and make the test too
+    # conservative.
     m = float(linked["linked_calls"].mean())
-    v = float(linked["linked_calls"].var())
+    y = linked["linked_calls"].astype(float)
+    hex_mean = y.groupby(linked[cell]).transform("mean")
+    n_hex = linked.groupby(cell)[cell].transform("size")
+    multi = n_hex > 1
+    v = float((((y - hex_mean) ** 2)[multi]).sum() / max(int(multi.sum()) - linked.loc[multi, cell].nunique(), 1))
     r = m ** 2 / (v - m) if v > m else np.inf
     if np.isfinite(r):
         prob = r / (r + city)

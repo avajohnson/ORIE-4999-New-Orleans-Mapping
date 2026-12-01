@@ -35,7 +35,8 @@ CRIME_CATS = ["violent", "property", "shooting", "shots_fired", "domestic"]
 
 
 # --------------------------------------------------------------------------- 311 densities
-def hex_311_conditions(s311: pd.DataFrame, res: int, pop: pd.DataFrame | None = None) -> pd.DataFrame:
+def hex_311_conditions(s311: pd.DataFrame, res: int, pop: pd.DataFrame | None = None,
+                       years: list[int] | None = None) -> pd.DataFrame:
     """Per-hex 311 condition counts, per km2 and per 1,000 residents.
 
     Uses requests created in the study window (reliable dates), excluding the city's own
@@ -43,6 +44,8 @@ def hex_311_conditions(s311: pd.DataFrame, res: int, pop: pd.DataFrame | None = 
     """
     cell = "h3_r{}".format(res)
     s = s311[s311["in_study_window"] & ~s311["is_duplicate"] & ~s311["is_invalid"] & s311[cell].notna()]
+    if years:
+        s = s[s["year"].isin(years)]
     g = s.groupby(cell).agg(n_311_total=("service_request", "size"),
                             **{c.replace("cond_", "n_"): (c, "sum") for c in CONDS})
     g["n_311_other"] = g["n_311_total"] - g[[c.replace("cond_", "n_") for c in CONDS]].sum(axis=1)
@@ -219,10 +222,10 @@ def robustness(j, s311, pops: dict, res_list=(9, 8)) -> tuple[pd.DataFrame, pd.D
              ("2023_2025", {"years": [2023, 2024, 2025]})]
     coefs, diags = [], []
     for res in res_list:
-        cond = hex_311_conditions(s311, res)
         for label, kw in specs:
             if res != res_list[0] and label != "main":
                 continue
+            cond = hex_311_conditions(s311, res, years=kw.get("years"))   # same years as the calls
             d = hex_design(j, cond, pops[res], res, **kw)
             if len(d) < 30:
                 print("[models] skipping robustness spec {} at res {}: only {} hexes".format(label, res, len(d)))
