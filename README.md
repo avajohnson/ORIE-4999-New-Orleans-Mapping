@@ -5,7 +5,6 @@ ORIE 4999 · New Orleans calls for service → confirmed incidents → filed pol
 - Research question and methods: [`docs/research_question.md`](docs/research_question.md)
 - **Findings and limitations:** [`docs/findings.md`](docs/findings.md)
 - Data lineage and every cleaning decision: [`docs/data_lineage.md`](docs/data_lineage.md)
-- Task tracker (8-week plan, by role): [`docs/TODO.md`](docs/TODO.md)
 
 ## Quick start
 
@@ -89,4 +88,8 @@ tests/             synthetic-data unit tests + end-to-end smoke test
 
 ## Decisions still open (confirm with Ryan)
 
-See "Open questions for Ryan" in [`docs/TODO.md`](docs/TODO.md): NAT/REF disposition groups, an official crosswalk for the 2023 CAD vocabulary, a fuller EPR 2025 extract, an earlier ShotSpotter feed, and event dates.
+- Disposition groups: is `NAT` (necessary action taken) a *confirmed* incident? Is `REF` a separate bucket? Current settings are in `config/funnel.yaml`.
+- The 2023-style CAD vocabulary: is there an official crosswalk to the older codes? Ours is regex-based.
+- EPR 2025 covers only about late April to early November 2025. Is a fuller extract available?
+- ShotSpotter appears only in 2025 (868 alerts). Is there an earlier feed for the benchmark?
+- Event dates computed from rules (Jazz Fest, Essence, Decadence) are approximate. Verify each year in `config/events.yaml`.
